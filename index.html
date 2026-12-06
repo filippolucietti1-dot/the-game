@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#161623" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="THE GAME" />
+
+  <!-- Evita che Google indicizzi il gioco nei risultati di ricerca -->
+  <meta name="robots" content="noindex, nofollow" />
+
+  <!-- Anteprima su WhatsApp -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="THE GAME" />
+  <meta property="og:description" content="Vallà • Vedelago • Riese — Riunisci tutta la compagnia!" />
+  <meta property="og:url" content="https://filippolucietti1-dot.github.io/the-game/" />
+  <meta property="og:image" content="https://filippolucietti1-dot.github.io/the-game/assets_light/icon.png" />
+
+  <link rel="apple-touch-icon" sizes="180x180" href="assets_light/icon.png" />
+  <link rel="icon" type="image/png" href="assets_light/icon.png" />
+
+  <title>THE GAME</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <div id="rotate-warning">
+    <div class="rotate-box">
+      <div class="rotate-icon">📱↻</div>
+      <h2>Ruota il telefono</h2>
+      <p>Questo gioco è pensato per essere giocato in orizzontale come un Game Boy.<br><small>(Se non gira, controlla il blocco rotazione del telefono)</small></p>
+    </div>
+  </div>
+
+  <div id="console-shell">
+
+    <div class="controls-left">
+      <div class="dpad">
+        <div class="dpad-empty"></div>
+        <button class="dpad-btn" data-action="up" aria-label="Su">▲</button>
+        <div class="dpad-empty"></div>
+
+        <button class="dpad-btn" data-action="left" aria-label="Sinistra">◀</button>
+        <div class="dpad-center"></div>
+        <button class="dpad-btn" data-action="right" aria-label="Destra">▶</button>
+
+        <div class="dpad-empty"></div>
+        <button class="dpad-btn" data-action="down" aria-label="Giù">▼</button>
+        <div class="dpad-empty"></div>
+      </div>
+    </div>
+
+    <div class="screen-frame">
+      <div class="screen-bezel">
+        <canvas id="gameCanvas" width="480" height="288"></canvas>
+
+        <!-- Schermata iniziale -->
+        <div id="start-overlay" class="screen-overlay">
+          <h1>THE GAME</h1>
+          <p class="subtitle">Vallà • Vedelago • Riese</p>
+          <button id="btn-start" class="pixel-btn">TOCCA PER INIZIARE</button>
+          <p class="controls-hint">PC: Frecce / WASD • Z o Spazio = A • X = B • M = Menu</p>
+        </div>
+
+        <!-- Menu di pausa con Compagnia e Zaino -->
+        <div id="menu-overlay" class="screen-overlay hidden">
+          <h2>MENU DI VIAGGIO</h2>
+          <p id="menu-info" class="menu-sub"></p>
+
+          <div class="menu-panels">
+            <div class="menu-box">
+              <h3>COMPAGNIA (<span id="party-count">1</span>/7)</h3>
+              <ul id="menu-party"></ul>
+            </div>
+            <div class="menu-box">
+              <h3>ZAINO</h3>
+              <ul id="menu-inventory"></ul>
+            </div>
+          </div>
+
+          <div class="menu-actions" id="menu-actions-main">
+            <button id="btn-resume" class="pixel-btn">RIPRENDI</button>
+            <button id="btn-reset" class="pixel-btn danger">AZZERA SALVATAGGIO</button>
+          </div>
+
+          <div class="menu-actions hidden" id="menu-reset-confirm" style="flex-direction:column;align-items:center;gap:6px;">
+            <div style="font-size:10px;color:#ffd166;font-weight:bold;">Sei sicuro di voler azzerare tutti i progressi?</div>
+            <div style="display:flex;gap:10px;">
+              <button id="btn-reset-cancel" class="pixel-btn">ANNULLA</button>
+              <button id="btn-reset-yes" class="pixel-btn danger">SÌ, AZZERA</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls-right">
+      <div class="top-right-btns">
+        <button class="menu-btn" data-action="menu">MENU</button>
+        <button class="mute-btn" id="btn-mute" aria-label="Audio">🔊</button>
+      </div>
+      <div class="ab-group">
+        <button class="action-btn btn-b" data-action="b">B<span>CORRI</span></button>
+        <button class="action-btn btn-a" data-action="a">A<span>OK</span></button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Motore e dati di base -->
+  <script src="data.js"></script>
+  <script src="game.js"></script>
+
+  <!-- Strumenti condivisi per quest e minigiochi -->
+  <script src="extra/helpers.js"></script>
+  <script src="extra/visuals.js"></script>
+  <script src="extra/music.js"></script>
+  <script src="extra/ui_plus.js"></script>
+
+  <!-- Intro, quest principali, secondarie e boss -->
+  <script src="extra/intro.js"></script>
+  <script src="extra/pippo.js"></script>
+  <script src="extra/crose.js"></script>
+  <script src="extra/ema.js"></script>
+  <script src="extra/albi.js"></script>
+  <script src="extra/face.js"></script>
+  <script src="extra/cri.js"></script>
+  <script src="extra/secondarie.js"></script>
+  <script src="extra/boss.js"></script>
+  <script src="extra/atmosphere_party.js"></script>
+  <script src="extra/casa_nick.js"></script>
+  <script src="extra/minigame_basket.js"></script>
+  <script src="extra/minigame_saloon.js"></script>
+  <script src="extra/minigame_reggae.js"></script>
+  <script src="extra/touch_ux.js"></script>
+  <script src="extra/screen_dialogue_ux.js"></script>
+  <script src="extra/gamepad.js"></script>
+</body>
+</html>
