@@ -1,0 +1,18 @@
+{
+  "name": "THE GAME",
+  "short_name": "THE GAME",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#161623",
+  "theme_color": "#161623",
+  "icons": [
+    {
+      "src": "assets_light/icon.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
