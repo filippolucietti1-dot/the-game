@@ -49,7 +49,8 @@ Apri il link **[filippolucietti1-dot.github.io/the-game](https://filippolucietti
 Giocarlo a schermo intero come un'app vera è tutta un'altra storia (e spariscono le barre del browser):
 
 * **Su iPhone (Safari):** apri il link → tocca il tasto **Condividi** in basso (il quadrato con la freccia in su) → **Aggiungi alla schermata Home** → **Aggiungi**.
-* **Su Android (Chrome):** apri il link → tocca i **tre puntini** in alto a destra → **Aggiungi a schermata Home** (o **Installa app**).
+* **Su Android (Chrome):** apri il link in Chrome → tocca i **tre puntini** in alto a destra → **Aggiungi a schermata Home** → scegli **Installa** *(non "Crea scorciatoia", altrimenti restano le barre del browser!)*.
+
 
 > **Nota per telefono:** gira lo smartphone in **orizzontale** tipo Game Boy! Anche se hai l'iPhone col tasto fisico laterale su silenzioso, ti basta toccare lo schermo per far partire l'audio.
 
