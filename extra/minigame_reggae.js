@@ -31,7 +31,7 @@
       hairStyle: "afro_curls",
       interact(gameApi) {
         const best = gameApi.getFlag("reggae_best_score") || 0;
-const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
+        const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
         const intro = hasPrize
           ? `La festa reggae a Casetta Riese è già leggenda! Record in consolle: ${best} PT. Vuoi rimettere su un altro vinile?`
           : `Sto organizzando una festa REGGAE qui a Casetta Riese, ma il mio DJ è rimasto bloccato! Sali in consolle: supera 20.000 PT e ti regalo il mio Vinile Dub! (Record: ${best} PT)`;
@@ -40,6 +40,10 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
           {
             text: `Sali in consolle! (Rec: ${best})`,
             action: () => openReggae()
+          },
+          {
+            text: "🏆 Classifica Amici",
+            action: () => window.LEADERBOARD && LEADERBOARD.openOverlay("reggae")
           },
           {
             text: "Come si suona?",
@@ -59,7 +63,7 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
       }
     });
   }
-  
+
   installReggaeNpc();
 
   // 3. Canvas dedicato sopra #gameCanvas
@@ -133,13 +137,21 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
     resultsLockT: 0
   };
 
+  function openRenameFromResults() {
+    if (!window.LEADERBOARD) return;
+    LEADERBOARD.askNickname((saved) => {
+      if (saved && rm.score > 0) {
+        LEADERBOARD.submit("reggae", rm.score);
+      }
+    });
+  }
+
   // 4. Audio Reggae Web Audio (groove di fondo + suoni corsie)
   const BASS_LINE = [98.0, 98.0, 130.81, 110.0, 98.0, 98.0, 146.83, 130.81]; // G2, C3, A2, D3
 
   function playGrooveBeat(beatIdx) {
     if (window.AUDIO_MUTED || typeof audioCtx === "undefined" || !audioCtx || audioCtx.state !== "running") return;
-    if (typeof audioCtx === "undefined" || !audioCtx) return;
-    try {
+      try {
       const now = audioCtx.currentTime;
       const step = beatIdx % 8;
       const isOffbeat = beatIdx % 2 === 1;
@@ -150,7 +162,7 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
         const gain = audioCtx.createGain();
         osc.type = "triangle";
         osc.frequency.setValueAtTime(BASS_LINE[step], now);
-        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.setValueAtTime(0.11, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
         osc.connect(gain);
         gain.connect(audioCtx.destination);
@@ -163,7 +175,7 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
           const gain = audioCtx.createGain();
           osc.type = "square";
           osc.frequency.setValueAtTime(f, now);
-          gain.gain.setValueAtTime(0.014, now);
+          gain.gain.setValueAtTime(0.034, now);
           gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
           osc.connect(gain);
           gain.connect(audioCtx.destination);
@@ -380,6 +392,10 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
       }
     }
 
+    if (window.LEADERBOARD) {
+      LEADERBOARD.submit("reggae", rm.score);
+    }
+
     if (typeof playBeep === "function") {
       if (rm.isNewRecord || rm.wonPrizeNow) {
         playBeep(392, 0.08, "triangle");
@@ -443,12 +459,12 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
 
   // 7. Controlli Tastiera + Touch diretto sui 4 pad + D-Pad GameBoy
   window.addEventListener("keydown", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     const code = e.code;
 
     if ([
       "ArrowLeft", "ArrowDown", "ArrowUp", "ArrowRight",
-      "KeyA", "KeyS", "KeyW", "KeyD",
+      "KeyA", "KeyS", "KeyW", "KeyD", "KeyN",
       "Space", "KeyZ", "Enter",
       "KeyB", "KeyX", "Escape", "Backspace", "ShiftLeft", "ShiftRight"
     ].includes(code)) {
@@ -457,8 +473,11 @@ const hasPrize = Boolean(gameApi.getFlag("reggae_reward_claimed"));
     }
 
     if (rm.phase === "results") {
-if (rm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter", "KeyA"].includes(code)) {
+      if (rm.resultsLockT > 0 || e.repeat) return;
+      if (["Space", "KeyZ", "Enter", "KeyA"].includes(code)) {
         resetMatch();
+      } else if (code === "KeyN") {
+        openRenameFromResults();
       } else if (["Escape", "KeyX", "KeyB", "Backspace", "ShiftLeft", "ShiftRight"].includes(code)) {
         closeReggae();
       }
@@ -476,7 +495,7 @@ if (rm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
 
   // Touch / Mouse diretto sui 4 pad colorati
   rCanvas.addEventListener("pointerdown", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     e.preventDefault();
     if (typeof initAudio === "function") initAudio();
 
@@ -484,13 +503,18 @@ if (rm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     const cx = ((e.clientX - rect.left) / rect.width) * W;
     const cy = ((e.clientY - rect.top) / rect.height) * H;
 
-    if (cx >= W - 62 && cy <= 28) {
+    if (rm.phase !== "results" && cx >= W - 62 && cy <= 28) {
       closeReggae();
       return;
     }
 
     if (rm.phase === "results") {
       if (rm.resultsLockT > 0) return;
+      // Tocca il pannello classifica a destra per cambiare nickname
+      if (cx >= 248 && cy >= 56 && cy <= 232 && window.LEADERBOARD) {
+        openRenameFromResults();
+        return;
+      }
       if (cx > W / 2) closeReggae();
       else resetMatch();
       return;
@@ -509,7 +533,7 @@ if (rm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     const el = document.querySelector(selector);
     if (!el) return;
     el.addEventListener("pointerdown", (e) => {
-      if (!active) return;
+      if (!active || window.LEADERBOARD_TYPING) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (typeof initAudio === "function") initAudio();
@@ -545,6 +569,7 @@ if (rm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
 
   // 8. Update Logica
   function updateReggae(dt) {
+    if (window.LEADERBOARD_TYPING) return;
     if (rm.beatPulse > 0) rm.beatPulse = Math.max(0, rm.beatPulse - dt * 3.2);
     if (rm.judgeT > 0) rm.judgeT = Math.max(0, rm.judgeT - dt);
     if (rm.resultsLockT > 0) rm.resultsLockT = Math.max(0, rm.resultsLockT - dt);
@@ -841,10 +866,10 @@ if (rm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
   }
 
   function drawResultsOverlay() {
-    rctx.fillStyle = "rgba(10, 8, 16, 0.86)";
+    rctx.fillStyle = "rgba(10, 8, 16, 0.88)";
     rctx.fillRect(0, 0, W, H);
 
-    const bx = 66, by = 34, bw = W - 132, bh = H - 68;
+    const bx = 14, by = 22, bw = W - 28, bh = H - 44;
     rctx.fillStyle = "#181424";
     rctx.fillRect(bx, by, bw, bh);
     rctx.strokeStyle = "#06d6a0";
@@ -852,55 +877,63 @@ if (rm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     rctx.strokeRect(bx, by, bw, bh);
 
     rctx.textAlign = "center";
-    rctx.font = "bold 17px monospace";
+    rctx.font = "bold 16px monospace";
     rctx.fillStyle = "#ffd166";
-    rctx.fillText("FINE DJ SET • CASETTA RIESE", W / 2, by + 28);
+    rctx.fillText("FINE DJ SET • CASETTA RIESE", W / 2, by + 24);
 
+    // Colonna sinistra: statistiche partita
+    const leftW = 212;
     if (rm.isNewRecord) {
-      rctx.font = "bold 12px monospace";
+      rctx.font = "bold 10.5px monospace";
       rctx.fillStyle = "#06d6a0";
-      rctx.fillText("★ NUOVO RECORD IN CONSOLLE! ★", W / 2, by + 48);
+      rctx.fillText("★ NUOVO RECORD IN CONSOLLE! ★", bx + 12 + leftW / 2, by + 42);
     }
 
     const tot = rm.perfects + rm.goods + rm.misses;
     const acc = tot > 0 ? Math.round(((rm.perfects + rm.goods) / tot) * 100) : 0;
     const rows = [
-      ["PUNTEGGIO FINALE", `${rm.score} PT`],
-      ["PERFETTI / BUONI", `${rm.perfects} / ${rm.goods} (${acc}%)`],
-      ["NOTE MANCATE", `${rm.misses}`],
-      ["COMBO MASSIMA", `${rm.bestCombo}`],
-      ["RECORD CASETTA", `${Math.max(rm.prevBest, rm.score)} PT`]
+      ["PUNTEGGIO", `${rm.score} PT`],
+      ["PERF / BUONI", `${rm.perfects}/${rm.goods} (${acc}%)`],
+      ["MANCATE", `${rm.misses}`],
+      ["COMBO MAX", `${rm.bestCombo}`],
+      ["TUO RECORD", `${Math.max(rm.prevBest, rm.score)} PT`]
     ];
 
-    rctx.font = "bold 12px monospace";
+    rctx.font = "bold 11px monospace";
     rows.forEach(([k, v], idx) => {
-      const ry = by + 74 + idx * 21;
+      const ry = by + 64 + idx * 21;
       rctx.textAlign = "left";
       rctx.fillStyle = "#cbd5e1";
-      rctx.fillText(k, bx + 24, ry);
+      rctx.fillText(k, bx + 14, ry);
       rctx.textAlign = "right";
       rctx.fillStyle = idx === 0 ? "#ffd166" : "#ffffff";
-      rctx.fillText(v, bx + bw - 24, ry);
+      rctx.fillText(v, bx + 14 + leftW, ry);
     });
 
     if (rm.wonPrizeNow) {
       rctx.textAlign = "center";
-      rctx.font = "bold 11px monospace";
+      rctx.font = "bold 10px monospace";
       rctx.fillStyle = "#06d6a0";
-      rctx.fillText("💿 SBLOCCATO: VINILE DUB INFERNALE!", W / 2, by + bh - 38);
+      rctx.fillText("💿 SBLOCCATO: VINILE DUB!", bx + 12 + leftW / 2, by + bh - 38);
     }
 
+    // Colonna destra: Classifica Amici live
+    if (window.LEADERBOARD) {
+      LEADERBOARD.drawSideBoard(rctx, "reggae", bx + 236, by + 36, 204, bh - 72);
+    }
+
+    // Pulsanti in fondo
     rctx.fillStyle = "#06d6a0";
-    rctx.fillRect(bx + 20, by + bh - 28, 144, 20);
+    rctx.fillRect(bx + 16, by + bh - 28, 196, 20);
     rctx.fillStyle = "#ef476f";
-    rctx.fillRect(bx + bw - 164, by + bh - 28, 144, 20);
+    rctx.fillRect(bx + bw - 212, by + bh - 28, 196, 20);
 
     rctx.textAlign = "center";
     rctx.font = "bold 10px monospace";
     rctx.fillStyle = "#11111e";
-    rctx.fillText("A / SPAZIO: RIGIOCA", bx + 92, by + bh - 15);
+    rctx.fillText("A / SPAZIO: RIGIOCA", bx + 114, by + bh - 15);
     rctx.fillStyle = "#ffffff";
-    rctx.fillText("B / ESC: ESCI", bx + bw - 92, by + bh - 15);
+    rctx.fillText("B / ESC: ESCI", bx + bw - 114, by + bh - 15);
   }
 
   function renderReggae() {

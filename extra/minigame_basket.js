@@ -67,7 +67,7 @@
       interact(gameApi) {
         const best45 = gameApi.getFlag("basket_best_45") || 0;
         const best10 = gameApi.getFlag("basket_best_10") || 0;
-const hasPrize = Boolean(gameApi.getFlag("basket_reward_claimed"));
+        const hasPrize = Boolean(gameApi.getFlag("basket_reward_claimed"));
         const introLine = hasPrize
           ? `Ehi campione! Record al Noi — 45s: ${best45} PT | 10 tiri: ${best10} PT. Vuoi scaldarti ancora la mano?`
           : `Ehi Nick! Il campetto del Noi è libero. Batti il mio record (20 PT in 45s o 18 PT in 10 tiri) e ti cedo la mia Fascia! (Tuoi record: ${best45} / ${best10})`;
@@ -80,6 +80,10 @@ const hasPrize = Boolean(gameApi.getFlag("basket_reward_claimed"));
           {
             text: `Sfida 10 tiri (Rec: ${best10})`,
             action: () => openBasket("rack10")
+          },
+          {
+            text: "🏆 Classifica Amici",
+            action: () => window.LEADERBOARD && LEADERBOARD.openOverlay("basket_45")
           },
           {
             text: "Come si gioca?",
@@ -217,13 +221,19 @@ const hasPrize = Boolean(gameApi.getFlag("basket_reward_claimed"));
     resultsLockT: 0
   };
 
+  function openRenameFromResults() {
+    if (!window.LEADERBOARD) return;
+    const lbId = bm.mode === "timed" ? "basket_45" : "basket_10";
+    LEADERBOARD.askNickname((saved) => {
+      if (saved && bm.score > 0) {
+        LEADERBOARD.submit(lbId, bm.score);
+      }
+    });
+  }
+
   // 4. Effetti audio sintetizzati Web Audio
   function playSwishSfx() {
     if (window.AUDIO_MUTED || typeof audioCtx === "undefined" || !audioCtx || audioCtx.state !== "running") return;
-    if (typeof audioCtx === "undefined" || !audioCtx) {
-      if (typeof playBeep === "function") playBeep(784, 0.09, "triangle", 0.06);
-      return;
-    }
     try {
       const len = Math.floor(audioCtx.sampleRate * 0.14);
       const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
@@ -574,6 +584,10 @@ const hasPrize = Boolean(gameApi.getFlag("basket_reward_claimed"));
       }
     }
 
+    if (window.LEADERBOARD) {
+      LEADERBOARD.submit(bm.mode === "timed" ? "basket_45" : "basket_10", bm.score);
+    }
+
     if (typeof playBeep === "function") {
       if (bm.isNewRecord || bm.wonPrizeNow) {
         playBeep(523, 0.08);
@@ -637,12 +651,12 @@ const hasPrize = Boolean(gameApi.getFlag("basket_reward_claimed"));
 
   // 7. Controlli Tastiera + Touch Canvas + Bottoni GameBoy
   window.addEventListener("keydown", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     const code = e.code;
 
     if ([
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
-      "KeyA", "KeyD", "KeyW", "KeyS",
+      "KeyA", "KeyD", "KeyW", "KeyS", "KeyN",
       "Space", "KeyZ", "Enter",
       "KeyB", "KeyX", "Escape", "Backspace", "ShiftLeft", "ShiftRight"
     ].includes(code)) {
@@ -651,8 +665,11 @@ const hasPrize = Boolean(gameApi.getFlag("basket_reward_claimed"));
     }
 
     if (bm.phase === "results") {
-if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter", "KeyA"].includes(code)) {
+      if (bm.resultsLockT > 0 || e.repeat) return;
+      if (["Space", "KeyZ", "Enter", "KeyA"].includes(code)) {
         resetMatch(bm.mode);
+      } else if (code === "KeyN") {
+        openRenameFromResults();
       } else if (["Escape", "KeyX", "KeyB", "Backspace", "ShiftLeft", "ShiftRight"].includes(code)) {
         closeBasket();
       }
@@ -669,7 +686,7 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
   }, true);
 
   window.addEventListener("keyup", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     const code = e.code;
     if (code === "ArrowLeft" || code === "KeyA") bm.moveLeft = false;
     else if (code === "ArrowRight" || code === "KeyD") bm.moveRight = false;
@@ -686,11 +703,10 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
   });
 
   // Touch / Mouse diretto sul canvas
- // Touch / Mouse diretto sul canvas
   let shotPointerId = null;
 
   bCanvas.addEventListener("pointerdown", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     e.preventDefault();
     if (typeof initAudio === "function") initAudio();
 
@@ -698,8 +714,8 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     const cx = ((e.clientX - rect.left) / rect.width) * W;
     const cy = ((e.clientY - rect.top) / rect.height) * H;
 
-    // Bottone ESCI in alto a destra
-    if (cx >= W - 62 && cy <= 28) {
+    // Bottone ESCI in alto a destra (solo in partita)
+    if (bm.phase !== "results" && cx >= W - 62 && cy <= 28) {
       shotPointerId = null;
       closeBasket();
       return;
@@ -707,6 +723,11 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
 
     if (bm.phase === "results") {
       if (bm.resultsLockT > 0) return;
+      // Tocca il pannello classifica a destra per cambiare nickname
+      if (cx >= 248 && cy >= 56 && cy <= 232 && window.LEADERBOARD) {
+        openRenameFromResults();
+        return;
+      }
       if (cx > W / 2) closeBasket();
       else resetMatch(bm.mode);
       return;
@@ -737,7 +758,7 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     const el = document.querySelector(selector);
     if (!el) return;
     el.addEventListener("pointerdown", (e) => {
-      if (!active) return;
+      if (!active || window.LEADERBOARD_TYPING) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (typeof initAudio === "function") initAudio();
@@ -780,6 +801,7 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
 
   // 8. Update Fisica & Animazioni
   function updateBasket(dt) {
+    if (window.LEADERBOARD_TYPING) return;
     bm.dribbleT += dt;
     if (bm.netSwish > 0) bm.netSwish = Math.max(0, bm.netSwish - dt * 2.2);
     if (bm.shakeT > 0) bm.shakeT = Math.max(0, bm.shakeT - dt);
@@ -1346,10 +1368,10 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
   }
 
   function drawResultsOverlay() {
-    bctx.fillStyle = "rgba(10, 12, 24, 0.84)";
+    bctx.fillStyle = "rgba(10, 12, 24, 0.86)";
     bctx.fillRect(0, 0, W, H);
 
-    const bx = 66, by = 34, bw = W - 132, bh = H - 68;
+    const bx = 14, by = 22, bw = W - 28, bh = H - 44;
     bctx.fillStyle = "#1a1d30";
     bctx.fillRect(bx, by, bw, bh);
     bctx.strokeStyle = "#ffd166";
@@ -1357,55 +1379,63 @@ if (bm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     bctx.strokeRect(bx, by, bw, bh);
 
     bctx.textAlign = "center";
-    bctx.font = "bold 18px monospace";
+    bctx.font = "bold 16px monospace";
     bctx.fillStyle = "#ffd166";
-    bctx.fillText(bm.mode === "timed" ? "FINE PARTITA • 45s" : "FINE SFIDA • 10 TIRI", W / 2, by + 28);
+    bctx.fillText(bm.mode === "timed" ? "FINE PARTITA • 45s" : "FINE SFIDA • 10 TIRI", W / 2, by + 24);
 
+    // Colonna sinistra: statistiche partita
+    const leftW = 212;
     if (bm.isNewRecord) {
-      bctx.font = "bold 12px monospace";
+      bctx.font = "bold 10.5px monospace";
       bctx.fillStyle = "#06d6a0";
-      bctx.fillText("★ NUOVO RECORD PERSONALE! ★", W / 2, by + 48);
+      bctx.fillText("★ NUOVO RECORD PERSONALE! ★", bx + 12 + leftW / 2, by + 42);
     }
 
     const acc = bm.shotsTaken > 0 ? Math.round((bm.shotsMade / bm.shotsTaken) * 100) : 0;
     const rows = [
-      ["PUNTEGGIO FINALE", `${bm.score} PT`],
+      ["PUNTEGGIO", `${bm.score} PT`],
       ["PRECISIONE", `${bm.shotsMade}/${bm.shotsTaken} (${acc}%)`],
-      ["SOLO RETE (SWISH)", `${bm.swishes}`],
-      ["SERIE MASSIMA", `${bm.bestStreak}`],
-      ["RECORD CAMPETTO", `${Math.max(bm.prevBest, bm.score)} PT`]
+      ["SOLO RETE", `${bm.swishes}`],
+      ["SERIE MAX", `${bm.bestStreak}`],
+      ["TUO RECORD", `${Math.max(bm.prevBest, bm.score)} PT`]
     ];
 
-    bctx.font = "bold 12px monospace";
+    bctx.font = "bold 11px monospace";
     rows.forEach(([k, v], idx) => {
-      const ry = by + 74 + idx * 21;
+      const ry = by + 64 + idx * 21;
       bctx.textAlign = "left";
       bctx.fillStyle = "#cbd5e1";
-      bctx.fillText(k, bx + 24, ry);
+      bctx.fillText(k, bx + 14, ry);
       bctx.textAlign = "right";
       bctx.fillStyle = idx === 0 ? "#ffd166" : "#ffffff";
-      bctx.fillText(v, bx + bw - 24, ry);
+      bctx.fillText(v, bx + 14 + leftW, ry);
     });
 
     if (bm.wonPrizeNow) {
       bctx.textAlign = "center";
-      bctx.font = "bold 11px monospace";
+      bctx.font = "bold 10px monospace";
       bctx.fillStyle = "#ff9f1c";
-      bctx.fillText("🏆 SBLOCCATA: FASCIA DEL NOI!", W / 2, by + bh - 38);
+      bctx.fillText("🏆 SBLOCCATA: FASCIA DEL NOI!", bx + 12 + leftW / 2, by + bh - 38);
+    }
+
+    // Colonna destra: Classifica Amici live
+    if (window.LEADERBOARD) {
+      const lbId = bm.mode === "timed" ? "basket_45" : "basket_10";
+      LEADERBOARD.drawSideBoard(bctx, lbId, bx + 236, by + 36, 204, bh - 72);
     }
 
     // Pulsanti in fondo
     bctx.fillStyle = "#06d6a0";
-    bctx.fillRect(bx + 20, by + bh - 28, 144, 20);
+    bctx.fillRect(bx + 16, by + bh - 28, 196, 20);
     bctx.fillStyle = "#ef476f";
-    bctx.fillRect(bx + bw - 164, by + bh - 28, 144, 20);
+    bctx.fillRect(bx + bw - 212, by + bh - 28, 196, 20);
 
     bctx.textAlign = "center";
     bctx.font = "bold 10px monospace";
     bctx.fillStyle = "#11111e";
-    bctx.fillText("A / SPAZIO: RIGIOCA", bx + 92, by + bh - 15);
+    bctx.fillText("A / SPAZIO: RIGIOCA", bx + 114, by + bh - 15);
     bctx.fillStyle = "#ffffff";
-    bctx.fillText("B / ESC: ESCI", bx + bw - 92, by + bh - 15);
+    bctx.fillText("B / ESC: ESCI", bx + bw - 114, by + bh - 15);
   }
 
   function renderBasket() {

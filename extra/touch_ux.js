@@ -61,6 +61,11 @@ function isBossDodgeActive() {
       return { active: ["left", "right", "a", "b"], aLabel: "AVANTI", bLabel: "CHIUDI", focus: ["a"] };
     }
 
+        if (document.getElementById("leaderboardOverlay")) {
+      return { active: ["left", "right", "a", "b"], aLabel: "NOME", bLabel: "ESCI", focus: ["a"] };
+    }
+
+
     if (document.getElementById("donTrapOverlay")) {
   return { active: ["left", "right", "a", "b"], aLabel: "SCEGLI", bLabel: "SCAPPA", focus: ["a"] };
 }

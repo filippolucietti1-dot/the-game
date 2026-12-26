@@ -14,42 +14,216 @@ let menuOpen = false;
 let lastTime = 0;
 
 // ==========================================
-// 2. AUDIO RETRO
+// 2. AUDIO RETRO (Fix iOS Silenzioso, Safari, WhatsApp WebView & Android)
 // ==========================================
 let audioCtx = null;
+let silentUnlockAudio = null;
+let iosAudioUnlocked = false;
+let silentPlayInFlight = false;
+let audioUnlockInFlight = false;
+let audioUnlockAt = 0;
+const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-function initAudio() {
-  if (!audioCtx) {
-    const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (AudioContext) audioCtx = new AudioContext();
+
+function setAudioSessionType(type) {
+  try {
+    if (typeof navigator !== "undefined" && navigator.audioSession) {
+      if (navigator.audioSession.type !== type) {
+        navigator.audioSession.type = type;
+      }
+    }
+  } catch (e) {}
+}
+
+function getSilentUnlockAudio() {
+  if (silentUnlockAudio) return silentUnlockAudio;
+  try {
+    // Micro-WAV PCM 16-bit silenzioso (0.1s) in data-URI base64 (sincrono su Safari iOS)
+    const sr = 22050;
+    const samples = 2205;
+    const total = 44 + samples * 2;
+    const buf = new ArrayBuffer(total);
+    const v = new DataView(buf);
+    const wr = (off, s) => {
+      for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i));
+    };
+    wr(0, "RIFF"); v.setUint32(4, 36 + samples * 2, true);
+    wr(8, "WAVE"); wr(12, "fmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    wr(36, "data"); v.setUint32(40, samples * 2, true);
+
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+
+    const el = document.createElement("audio");
+    el.src = "data:audio/wav;base64," + btoa(bin);
+    el.preload = "auto";
+    el.setAttribute("playsinline", "");
+    el.setAttribute("webkit-playsinline", "");
+    el.volume = 0.01;
+    silentUnlockAudio = el;
+  } catch (e) {}
+  return silentUnlockAudio;
+}
+
+function kickWebAudioBuffer(ctxObj) {
+  try {
+    const b = ctxObj.createBuffer(1, 1, 22050);
+    const s = ctxObj.createBufferSource();
+    s.buffer = b;
+    s.connect(ctxObj.destination);
+    s.start(0);
+  } catch (e) {}
+}
+
+function createFreshAudioContext() {
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextCtor) return null;
+  const ctxObj = new AudioContextCtor();
+  ctxObj.onstatechange = () => {
+    if (audioCtx === ctxObj && (ctxObj.state === "interrupted" || ctxObj.state === "suspended")) {
+      iosAudioUnlocked = false;
+    }
+  };
+  return ctxObj;
+}
+
+function initAudio(allowMediaUnlock = false) {
+  if (window.AUDIO_MUTED) {
+    setAudioSessionType("ambient");
+    if (audioCtx && audioCtx.state === "running") {
+      audioCtx.suspend().catch(() => {});
+    }
+    return;
+  }
+
+  setAudioSessionType("playback");
+
+  if (!audioCtx || audioCtx.state === "closed") {
+    audioCtx = createFreshAudioContext();
   }
   if (!audioCtx) return;
-  if (window.AUDIO_MUTED) {
-    if (audioCtx.state === "running") audioCtx.suspend().catch(() => {});
-  } else if (audioCtx.state !== "running") {
-    audioCtx.resume().catch(() => {});
+
+  // Hack anti-tasto-silenzioso: SOLO su iOS/iPadOS e mai dentro pointerdown
+  if (IS_IOS && allowMediaUnlock && !iosAudioUnlocked && !silentPlayInFlight) {
+    const el = getSilentUnlockAudio();
+    if (el) {
+      silentPlayInFlight = true;
+      try {
+        if (el.readyState >= 1) {
+          try { el.currentTime = 0; } catch (e) {}
+        }
+        const p = el.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            iosAudioUnlocked = true;
+          }).catch(() => {}).finally(() => {
+            silentPlayInFlight = false;
+          });
+        } else {
+          iosAudioUnlocked = true;
+          silentPlayInFlight = false;
+        }
+      } catch (e) {
+        silentPlayInFlight = false;
+      }
+    }
+  } else if (!IS_IOS) {
+    // Su Android e PC non serve l'hack del tag <audio>
+    iosAudioUnlocked = true;
   }
+
+  if (audioUnlockInFlight && Date.now() - audioUnlockAt > 1500) {
+    audioUnlockInFlight = false;
+  }
+
+  if (audioCtx.state !== "running" && !audioUnlockInFlight) {
+    audioUnlockInFlight = true;
+    audioUnlockAt = Date.now();
+    const wasInterrupted = audioCtx.state === "interrupted";
+    audioCtx.resume()
+      .then(() => {
+        if (audioCtx && audioCtx.state === "running") {
+          kickWebAudioBuffer(audioCtx);
+        }
+      })
+      .catch(() => {
+        if (wasInterrupted) {
+          try { audioCtx.close(); } catch (e) {}
+          audioCtx = createFreshAudioContext();
+          if (audioCtx) audioCtx.resume().catch(() => {});
+        }
+      })
+      .finally(() => {
+        audioUnlockInFlight = false;
+      });
+  } else if (audioCtx.state === "running" && !iosAudioUnlocked) {
+    kickWebAudioBuffer(audioCtx);
+  }
+}
+
+
+// Pre-costruisce il WAV e registra sblocco globale in fase capture (prima di tutti i minigiochi)
+(function installGlobalAudioUnlock() {
+  if (IS_IOS) getSilentUnlockAudio();
+  const onGesture = (e) => {
+    if (window.AUDIO_MUTED) return;
+    const allowMedia = e.type !== "pointerdown";
+    if (!audioCtx || audioCtx.state !== "running" || (IS_IOS && !iosAudioUnlocked && allowMedia)) {
+      initAudio(allowMedia);
+    }
+  };
+  ["pointerdown", "touchend", "click", "keydown"].forEach((ev) => {
+    window.addEventListener(ev, onGesture, { capture: true, passive: true });
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && IS_IOS) iosAudioUnlocked = false;
+  });
+})();
+
+
+function renderBeepNow(freq, duration, type, volume) {
+  if (!audioCtx || window.AUDIO_MUTED || audioCtx.state !== "running") return;
+  try {
+    const now = audioCtx.currentTime;
+    const dur = Math.max(0.015, Number(duration) || 0.06);
+    const vol = Math.min(0.22, Math.max(0.002, (Number(volume) || 0.05) * 1.45));
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  } catch (e) {}
 }
 
 function playBeep(freq = 440, duration = 0.06, type = "square", volume = 0.05) {
   if (!audioCtx || window.AUDIO_MUTED) return;
-  try {
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    gain.gain.setValueAtTime(volume, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + duration);
-  } catch (e) {}
+  if (audioCtx.state === "running") {
+    renderBeepNow(freq, duration, type, volume);
+  } else if (audioCtx.state === "suspended" && audioUnlockInFlight) {
+    const requestedAt = Date.now();
+    audioCtx.resume().then(() => {
+      if (Date.now() - requestedAt < 250) {
+        renderBeepNow(freq, duration, type, volume);
+      }
+    }).catch(() => {});
+  }
 }
 
 function playGrassRustle() {
   if (!audioCtx || window.AUDIO_MUTED || audioCtx.state !== "running") return;
   try {
+    const now = audioCtx.currentTime;
     const dur = 0.055;
     const len = Math.floor(audioCtx.sampleRate * dur);
     const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
@@ -62,17 +236,17 @@ function playGrassRustle() {
 
     const filter = audioCtx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.setValueAtTime(1900, audioCtx.currentTime);
+    filter.frequency.setValueAtTime(1900, now);
     filter.Q.value = 1.2;
 
     const gain = audioCtx.createGain();
-    gain.gain.setValueAtTime(0.032, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    gain.gain.setValueAtTime(0.045, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(audioCtx.destination);
-    src.start();
+    src.start(now);
   } catch (e) {}
 }
 
@@ -105,8 +279,9 @@ function playVoiceBlip(speakerName) {
   else if (s.includes("sistema")) { base = 640; wave = "square"; }
 
   const jitter = 0.95 + Math.random() * 0.1;
-  playBeep(Math.round(base * jitter), 0.028, wave, wave === "square" ? 0.011 : 0.018);
+  playBeep(Math.round(base * jitter), 0.028, wave, wave === "square" ? 0.015 : 0.024);
 }
+
 
 // ==========================================
 // 3. STATO DEL GIOCO E SALVATAGGIO
@@ -486,6 +661,7 @@ KeyB: "b", KeyX: "b", ShiftLeft: "b", ShiftRight: "b",  Escape: "menu", KeyM: "m
 };
 
 window.addEventListener("keydown", (e) => {
+   if (window.LEADERBOARD_TYPING) return;
   const action = keyMap[e.code];
   if (!action) return;
   e.preventDefault();

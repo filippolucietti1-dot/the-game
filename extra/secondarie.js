@@ -1016,9 +1016,9 @@
       oc.fillText("✝ PROMESSA DAVANTI ALL'ALTARE ✝", W / 2, 42);
 
       oc.fillStyle = "#fdfcf8";
-      oc.font = "bold 11px monospace";
-      oc.fillText("Prometti di non bestemmiare più al campetto", W / 2, 66);
-      oc.fillText("e di non tirare MAI pacco alla compagnia?", W / 2, 83);
+      oc.font = "bold 12px monospace";
+      oc.fillText("Prometti di non bestemmiare mai più?", W / 2, 74);
+
 
       const st = STAGES[noCount];
       oc.fillStyle = "#12101e";

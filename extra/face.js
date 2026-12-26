@@ -34,11 +34,6 @@
     ? faceFound.mapId
     : (MAPS.casa_face ? "casa_face" : "vedelago");
 
-  const sheriffFound = findEntityAcrossMaps(
-    /sceriff|sheriff/i,
-    (id) => /vedelago|sceriff|sheriff|saloon|face/i.test(id)
-  );
-
   // Trova punti sicuri (calpestabili, non sui portali e con spazio attorno) in una mappa
   function getOpenSpots(mapId, minNeighbors = 6) {
     const map = MAPS[mapId];
@@ -476,94 +471,32 @@
       });
     }
 
-    // --- 5C. MATERIALE 2: FILO D'ORO & ZIP (DALLO SCERIFFO SE ESISTE, ALTRIMENTI NEL DESERTO) ---
-    if (sheriffFound) {
-      const sMap = sheriffFound.mapId;
-      const sEnt = sheriffFound.entity;
-      const origSheriffInteract = sEnt.interact;
-
-      if (state.flags && state.flags.face_quest_started && !state.flags.face_mat_filo && !state.party.includes("face")) {
-        sEnt.questMarker = "!";
-      }
-
-      EXTRA.setInteract(sMap, sEnt.id, (game) => {
-        if (game.getFlag("face_quest_started") && !game.getFlag("face_mat_filo") && !game.hasFriend("face")) {
-          game.say("SCERIFFO", [
-            "Altolà forestieri! Cercate per caso una bobina di filo d'oro e una scatola di zip che svolazzavano in paese?",
-            "Le ho sequestrate stamattina pensando fossero oro di contrabbando... ma se servono a quel matto che cuce felpe nel deserto ve le ridò subito!"
-          ], () => {
-            game.ask("SCERIFFO", "Però promettetemi che non trasforma la mia stella da sceriffo in un logo streetwear!", [
-              {
-                text: "Promesso Sceriffo, solo vestiti normali!",
-                action: () => {
-                  game.setFlag("face_mat_filo", true);
-                  game.giveItem("filo_oro_zip");
-                  EXTRA.patchEntity(sMap, sEnt.id, { questMarker: null });
-                  const tot = countMaterials();
-                  if (tot >= 3) EXTRA.playSuccess();
-                  else EXTRA.playItem();
-                  game.say("SCERIFFO", [
-                    "Affare fatto! Ecco a voi il Filo d'Oro e le Zip.",
-                    tot >= 3
-                      ? "Avete già tutti e 3 i materiali: correte da Face a finire il lavoro!"
-                      : `Materiali raccolti: ${tot}/3. Restano: ${missingMaterialsText()}.`
-                  ]);
-                }
-              },
-              {
-                text: "In effetti una felpa da Sceriffo spaccherebbe...",
-                action: () => {
-                  game.setFlag("face_mat_filo", true);
-                  game.giveItem("filo_oro_zip");
-                  EXTRA.patchEntity(sMap, sEnt.id, { questMarker: null });
-                  const tot = countMaterials();
-                  if (tot >= 3) EXTRA.playSuccess();
-                  else EXTRA.playItem();
-                  game.say("SCERIFFO", [
-                    "Mmmh... quasi quasi una taglia L tienimela da parte! Tieni il Filo d'Oro e le Zip, ragazzo!",
-                    tot >= 3
-                      ? "Avete già tutti e 3 i materiali: correte da Face!"
-                      : `Materiali raccolti: ${tot}/3. Restano: ${missingMaterialsText()}.`
-                  ]);
-                }
-              }
-            ]);
-          });
-          return;
-        }
-
-        if (typeof origSheriffInteract === "function") {
-          origSheriffInteract(game);
-        } else {
-          game.say("SCERIFFO", ["Qui a Vedelago la legge sono io, forestiero!"]);
+        // --- 5C. MATERIALE 2: FILO D'ORO & ZIP (NEL DESERTO A SUD-OVEST) ---
+    const filoPos = pickClosestSpot(spots, Math.floor(cols * 0.22), Math.floor(rows * 0.78), used, 4);
+    if (filoPos) {
+      EXTRA.upsertEntity("vedelago", {
+        id: "face_prop_filo",
+        type: "prop",
+        x: filoPos.x,
+        y: filoPos.y,
+        hidden: (s) => !s.flags.face_quest_started || Boolean(s.flags.face_mat_filo) || s.party.includes("face"),
+        draw: drawMaterialProp("filo"),
+        interact: (game) => {
+          game.setFlag("face_mat_filo", true);
+          game.giveItem("filo_oro_zip");
+          const tot = countMaterials();
+          if (tot >= 3) EXTRA.playSuccess();
+          else EXTRA.playItem();
+          game.say("FILO D'ORO E ZIP", [
+            "Hai trovato la bobina di Filo d'Oro e le Zip incastrate tra la polvere del Far West!",
+            tot >= 3
+              ? "Hai tutti e 3 i materiali! Torna subito da Face per completare la collezione!"
+              : `Materiali raccolti: ${tot}/3. Restano: ${missingMaterialsText()}.`
+          ]);
         }
       });
-    } else {
-      const filoPos = pickClosestSpot(spots, Math.floor(cols * 0.22), Math.floor(rows * 0.78), used, 4);
-      if (filoPos) {
-        EXTRA.upsertEntity("vedelago", {
-          id: "face_prop_filo",
-          type: "prop",
-          x: filoPos.x,
-          y: filoPos.y,
-          hidden: (s) => !s.flags.face_quest_started || Boolean(s.flags.face_mat_filo) || s.party.includes("face"),
-          draw: drawMaterialProp("filo"),
-          interact: (game) => {
-            game.setFlag("face_mat_filo", true);
-            game.giveItem("filo_oro_zip");
-            const tot = countMaterials();
-            if (tot >= 3) EXTRA.playSuccess();
-            else EXTRA.playItem();
-            game.say("FILO D'ORO E ZIP", [
-              "Hai trovato la bobina di Filo d'Oro e le Zip incastrate tra la polvere del Far West!",
-              tot >= 3
-                ? "Hai tutti e 3 i materiali! Torna subito da Face per completare la collezione!"
-                : `Materiali raccolti: ${tot}/3. Restano: ${missingMaterialsText()}.`
-            ]);
-          }
-        });
-      }
     }
+
 
     // --- 5D. MATERIALE 3: CARTAMODELLO & ETICHETTE (VICINO AL SALOON) ---
     const etichettePos = pickClosestSpot(spots, saloonRef.x, saloonRef.y, used, 3);
@@ -645,9 +578,6 @@
 
     if (!game.getFlag("face_quest_started")) {
       game.setFlag("face_quest_started", true);
-      if (sheriffFound) {
-        EXTRA.patchEntity(sheriffFound.mapId, sheriffFound.entity.id, { questMarker: "!" });
-      }
       EXTRA.playJingle([440, 554, 659], 0.07, "triangle", 0.045);
 
       game.say("FACE", [
@@ -659,14 +589,14 @@
     }
 
     const got = countMaterials();
-    if (got < 3) {
-      const filoHint = sheriffFound ? "dallo Sceriffo" : "a Sud-Ovest del deserto";
+        if (got < 3) {
       game.say("FACE", [
         `Ti mancano ancora ${3 - got} materiali: ${missingMaterialsText()}.`,
-        `Controlla bene vicino all'Oasi, davanti al Saloon e ${filoHint}!`
+        "Controlla bene vicino all'Oasi, davanti al Saloon e a Sud-Ovest del deserto!"
       ]);
       return;
     }
+
 
     const done = Number(game.getFlag("face_garments_done") || 0);
     if (done >= 3) {

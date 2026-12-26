@@ -524,7 +524,13 @@ const existingCouches = (pale.entities || []).filter((e) => /divan|sofa|chill/i.
         {
           text: "No, godiamoci la pace",
           action: () => {}
-        }
+        },
+        {
+  text: "🏆 Classifica Boss Run",
+  action: () => window.LEADERBOARD && LEADERBOARD.openOverlay("boss_speedrun")
+}
+
+        
       ]);
       return;
     }
@@ -656,8 +662,9 @@ const existingCouches = (pale.entities || []).filter((e) => /divan|sofa|chill/i.
 
     let closed = false;
     let lastTs = performance.now();
-    const battleStartMs = performance.now();
-    let totalTurns = 0;
+let battleStartMs = performance.now();
+let finalElapsedSec = null;
+let totalTurns = 0
     let totalDodgedWaves = 0;
 
     // Input standard (via latch overlay) + tasti extra PC (Esc, Backspace)
@@ -671,8 +678,8 @@ const existingCouches = (pale.entities || []).filter((e) => /divan|sofa|chill/i.
     }
     window.addEventListener("pointerdown", onAnyPointerDown, true);
 
-    function onBattleKeyDown(e) {
-      if (closed) return;
+  function onBattleKeyDown(e) {
+  if (closed || window.LEADERBOARD_TYPING) return;
       lastInputWasTouch = false;
       if (e.code === "Escape" || e.code === "Backspace") {
         e.preventDefault();
@@ -1080,6 +1087,9 @@ const existingCouches = (pale.entities || []).filter((e) => /divan|sofa|chill/i.
       party.criCd = 0;
 
       if (mode === "fresh") {
+        battleStartMs = performance.now();
+finalElapsedSec = null;
+
         bag.kinder = 3;
         bag.campari = 3;
         bag.canna = 2;
@@ -1283,15 +1293,27 @@ const existingCouches = (pale.entities || []).filter((e) => /divan|sofa|chill/i.
           bTime = 0;
           EXTRA.playJingle([440, 554, 659, 880], 0.07, "square", 0.05);
         });
-      } else {
-        EXTRA.playSuccess();
-        queueMsgs(pMeta.defeatLines, () => {
-          creditsY = H + 24;
-          bState = "credits";
-          bTime = 0;
-          EXTRA.playJingle([523, 659, 784, 1046, 784, 1046], 0.11, "triangle", 0.055);
-        });
+         } else {
+      EXTRA.playSuccess();
+      finalElapsedSec = Math.max(1, Math.round((performance.now() - battleStartMs) / 1000));
+      if (!debugOpts) {
+        const prevBest = Number(game.getFlag("boss_best_time_sec") || 0);
+        if (prevBest <= 0 || finalElapsedSec < prevBest) {
+          game.setFlag("boss_best_time_sec", finalElapsedSec);
+        }
       }
+      queueMsgs(pMeta.defeatLines, () => {
+        creditsY = H + 24;
+        bState = "credits";
+        bTime = 0;
+        EXTRA.playJingle([523, 659, 784, 1046, 784, 1046], 0.11, "triangle", 0.055);
+        if (!debugOpts && window.LEADERBOARD) {
+          LEADERBOARD.submit("boss_speedrun", finalElapsedSec);
+        }
+      });
+    }
+
+
     }
 
     // --- AVVIO TURNO BULLET-HELL DEL BOSS (Durate originali mantenute!) ---
@@ -2656,7 +2678,9 @@ if (party.glitchTurns > 0) {
         oc.fillRect(sx, sy, 2, 2);
       }
 
-      const elapsedSec = Math.round((performance.now() - battleStartMs) / 1000);
+const elapsedSec = finalElapsedSec !== null
+  ? finalElapsedSec
+  : Math.round((performance.now() - battleStartMs) / 1000);
       const mins = Math.floor(elapsedSec / 60);
       const secs = String(elapsedSec % 60).padStart(2, "0");
 
@@ -2914,7 +2938,6 @@ if (party.glitchTurns > 0) {
     });
 
     // Rotellina mouse per scorrere la lista Abilità su PC
-    // Rotellina mouse per scorrere la lista Abilità su PC
     overlay.canvas.addEventListener("wheel", (e) => {
       if (closed || bState !== "submenu_skill") return;
       e.preventDefault();
@@ -3150,14 +3173,17 @@ if (party.glitchTurns > 0) {
             }
           }
         }
-      } else if (bState === "credits") {
-        creditsY -= 26 * dt;
-        if (creditsY < -440) creditsY = -440;
-        if (bTime > 1.2 && pressedConfirm()) {
-          finishVictory();
-          return;
-        }
-      }
+       } else if (bState === "credits") {
+   if (!window.LEADERBOARD_TYPING) {
+     creditsY -= 26 * dt;
+     if (creditsY < -440) creditsY = -440;
+     if (bTime > 1.2 && pressedConfirm()) {
+       finishVictory();
+       return;
+     }
+   }
+ }
+
 
       overlay.endFrame();
       extraKeys.back = false;

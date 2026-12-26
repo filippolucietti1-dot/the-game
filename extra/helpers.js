@@ -250,7 +250,8 @@ const EXTRA = {
 
     let escHeld = false;
     const onEscDown = (e) => {
-      if (e.code !== "Escape" || id === "partySleepCutscene") return;
+  if (window.LEADERBOARD_TYPING || e.code !== "Escape" || id === "partySleepCutscene") return;
+
       e.preventDefault();
       if (!e.repeat) {
         escHeld = true;

@@ -90,7 +90,7 @@
       hairStyle: "cowboy",
       interact(gameApi) {
         const best = gameApi.getFlag("saloon_best_score") || 0;
-const hasPrize = Boolean(gameApi.getFlag("saloon_reward_claimed"));
+        const hasPrize = Boolean(gameApi.getFlag("saloon_reward_claimed"));
         const intro = hasPrize
           ? `Ehi pistolero! Il poligono nel retro del Saloon è sempre aperto. Record attuale: ${best} PT. Facciamo un altro giro?`
           : `Il Saloon è chiuso per siesta, ma sul retro ho montato il tiro alle lattine! Supera 12000 PT e ti becchi la mia Stella di Latta. (Tuo record: ${best} PT)`;
@@ -99,6 +99,10 @@ const hasPrize = Boolean(gameApi.getFlag("saloon_reward_claimed"));
           {
             text: `Spara alle lattine (Rec: ${best})`,
             action: () => openSaloon()
+          },
+          {
+            text: "🏆 Classifica Amici",
+            action: () => window.LEADERBOARD && LEADERBOARD.openOverlay("saloon")
           },
           {
             text: "Come si gioca?",
@@ -211,36 +215,44 @@ const hasPrize = Boolean(gameApi.getFlag("saloon_reward_claimed"));
     resultsLockT: 0
   };
 
+  function openRenameFromResults() {
+    if (!window.LEADERBOARD) return;
+    LEADERBOARD.askNickname((saved) => {
+      if (saved && sm.score > 0) {
+        LEADERBOARD.submit("saloon", sm.score);
+      }
+    });
+  }
+
   // 4. Effetti audio Western (Web Audio)
-  function playGunshotSfx() {
+    function playGunshotSfx() {
     if (window.AUDIO_MUTED || typeof audioCtx === "undefined" || !audioCtx || audioCtx.state !== "running") return;
-    if (typeof audioCtx !== "undefined" && audioCtx) {
-      try {
-        const len = Math.floor(audioCtx.sampleRate * 0.12);
-        const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < len; i++) {
-          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
-        }
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf;
-        const filter = audioCtx.createBiquadFilter();
-        filter.type = "lowpass";
-        filter.frequency.setValueAtTime(1600, audioCtx.currentTime);
-        filter.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.12);
-        const gain = audioCtx.createGain();
-        gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
-        src.connect(filter);
-        filter.connect(gain);
-        gain.connect(audioCtx.destination);
-        src.start();
-      } catch (e) {}
-    }
+    try {
+      const len = Math.floor(audioCtx.sampleRate * 0.12);
+      const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.2);
+      }
+      const src = audioCtx.createBufferSource();
+      src.buffer = buf;
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(1600, audioCtx.currentTime);
+      filter.frequency.exponentialRampToValueAtTime(220, audioCtx.currentTime + 0.12);
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.14, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      src.start();
+    } catch (e) {}
     if (typeof playBeep === "function") {
       playBeep(140, 0.06, "sawtooth", 0.05);
     }
   }
+
 
   function playCanPingSfx(isGold, combo) {
     if (typeof playBeep !== "function") return;
@@ -490,6 +502,10 @@ const hasPrize = Boolean(gameApi.getFlag("saloon_reward_claimed"));
       }
     }
 
+    if (window.LEADERBOARD) {
+      LEADERBOARD.submit("saloon", sm.score);
+    }
+
     if (typeof playBeep === "function") {
       if (sm.isNewRecord || sm.wonPrizeNow) {
         playBeep(523, 0.08);
@@ -553,12 +569,12 @@ const hasPrize = Boolean(gameApi.getFlag("saloon_reward_claimed"));
 
   // 7. Controlli Tastiera + Mouse/Touch Canvas + Bottoni GameBoy
   window.addEventListener("keydown", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     const code = e.code;
 
     if ([
       "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown",
-      "KeyA", "KeyD", "KeyW", "KeyS", "KeyR",
+      "KeyA", "KeyD", "KeyW", "KeyS", "KeyR", "KeyN",
       "Space", "KeyZ", "Enter",
       "KeyB", "KeyX", "Escape", "Backspace", "ShiftLeft", "ShiftRight"
     ].includes(code)) {
@@ -567,8 +583,11 @@ const hasPrize = Boolean(gameApi.getFlag("saloon_reward_claimed"));
     }
 
     if (sm.phase === "results") {
-if (sm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter", "KeyA"].includes(code)) {
+      if (sm.resultsLockT > 0 || e.repeat) return;
+      if (["Space", "KeyZ", "Enter", "KeyA"].includes(code)) {
         resetMatch();
+      } else if (code === "KeyN") {
+        openRenameFromResults();
       } else if (["Escape", "KeyX", "KeyB", "Backspace", "ShiftLeft", "ShiftRight"].includes(code)) {
         closeSaloon();
       }
@@ -588,7 +607,7 @@ if (sm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
   }, true);
 
   window.addEventListener("keyup", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     const code = e.code;
     if (code === "ArrowLeft" || code === "KeyA") sm.move.left = false;
     else if (code === "ArrowRight" || code === "KeyD") sm.move.right = false;
@@ -613,7 +632,7 @@ if (sm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
   }
 
   sCanvas.addEventListener("pointermove", (e) => {
-    if (!active || sm.phase !== "playing") return;
+    if (!active || sm.phase !== "playing" || window.LEADERBOARD_TYPING) return;
     const pt = toCanvasCoords(e);
     sm.aimX = Math.max(12, Math.min(W - 12, pt.x));
     sm.aimY = Math.max(34, Math.min(H - 30, pt.y));
@@ -621,20 +640,25 @@ if (sm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
   });
 
   sCanvas.addEventListener("pointerdown", (e) => {
-    if (!active) return;
+    if (!active || window.LEADERBOARD_TYPING) return;
     e.preventDefault();
     if (typeof initAudio === "function") initAudio();
 
     const pt = toCanvasCoords(e);
 
-    // Bottone ESCI in alto a destra
-    if (pt.x >= W - 62 && pt.y <= 28) {
+    // Bottone ESCI in alto a destra (solo in partita)
+    if (sm.phase !== "results" && pt.x >= W - 62 && pt.y <= 28) {
       closeSaloon();
       return;
     }
 
     if (sm.phase === "results") {
       if (sm.resultsLockT > 0) return;
+      // Tocca il pannello classifica a destra per cambiare nickname
+      if (pt.x >= 248 && pt.y >= 56 && pt.y <= 232 && window.LEADERBOARD) {
+        openRenameFromResults();
+        return;
+      }
       if (pt.x > W / 2) closeSaloon();
       else resetMatch();
       return;
@@ -657,7 +681,7 @@ if (sm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     const el = document.querySelector(selector);
     if (!el) return;
     el.addEventListener("pointerdown", (e) => {
-      if (!active) return;
+      if (!active || window.LEADERBOARD_TYPING) return;
       e.preventDefault();
       e.stopImmediatePropagation();
       if (typeof initAudio === "function") initAudio();
@@ -701,6 +725,7 @@ if (sm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
 
   // 8. Update Logica & Animazioni
   function updateSaloon(dt) {
+    if (window.LEADERBOARD_TYPING) return;
     if (sm.recoilT > 0) sm.recoilT = Math.max(0, sm.recoilT - dt);
     if (sm.flashT > 0) sm.flashT = Math.max(0, sm.flashT - dt);
     if (sm.shakeT > 0) sm.shakeT = Math.max(0, sm.shakeT - dt);
@@ -780,7 +805,8 @@ if (sm.resultsLockT > 0 || e.repeat) return;      if (["Space", "KeyZ", "Enter",
     }
 
     // Spawn progressivo di nuove lattine
-const progress = Math.max(0, Math.min(1, 1 - sm.timeLeft / 35));    const maxTargets = progress > 0.65 ? 5 : progress > 0.3 ? 4 : 3;
+    const progress = Math.max(0, Math.min(1, 1 - sm.timeLeft / 35));
+    const maxTargets = progress > 0.65 ? 5 : progress > 0.3 ? 4 : 3;
     const interval = Math.max(0.45, 0.92 - progress * 0.42);
 
     sm.spawnTimer -= dt;
@@ -1102,10 +1128,10 @@ const progress = Math.max(0, Math.min(1, 1 - sm.timeLeft / 35));    const maxTar
   }
 
   function drawResultsOverlay() {
-    sctx.fillStyle = "rgba(15, 10, 8, 0.85)";
+    sctx.fillStyle = "rgba(15, 10, 8, 0.86)";
     sctx.fillRect(0, 0, W, H);
 
-    const bx = 66, by = 34, bw = W - 132, bh = H - 68;
+    const bx = 14, by = 22, bw = W - 28, bh = H - 44;
     sctx.fillStyle = "#2b1810";
     sctx.fillRect(bx, by, bw, bh);
     sctx.strokeStyle = "#ffd166";
@@ -1113,54 +1139,62 @@ const progress = Math.max(0, Math.min(1, 1 - sm.timeLeft / 35));    const maxTar
     sctx.strokeRect(bx, by, bw, bh);
 
     sctx.textAlign = "center";
-    sctx.font = "bold 18px monospace";
+    sctx.font = "bold 16px monospace";
     sctx.fillStyle = "#ffd166";
-    sctx.fillText("FINE SFIDA • SALOON", W / 2, by + 28);
+    sctx.fillText("FINE SFIDA • SALOON", W / 2, by + 24);
 
+    // Colonna sinistra: statistiche partita
+    const leftW = 212;
     if (sm.isNewRecord) {
-      sctx.font = "bold 12px monospace";
+      sctx.font = "bold 10.5px monospace";
       sctx.fillStyle = "#06d6a0";
-      sctx.fillText("★ NUOVO RECORD AL SALOON! ★", W / 2, by + 48);
+      sctx.fillText("★ NUOVO RECORD AL SALOON! ★", bx + 12 + leftW / 2, by + 42);
     }
 
     const acc = sm.shotsFired > 0 ? Math.round((sm.hits / sm.shotsFired) * 100) : 0;
     const rows = [
-      ["PUNTEGGIO FINALE", `${sm.score} PT`],
+      ["PUNTEGGIO", `${sm.score} PT`],
       ["PRECISIONE", `${sm.hits}/${sm.shotsFired} (${acc}%)`],
-      ["LATTINE D'ORO", `${sm.goldHits}`],
-      ["COMBO MASSIMA", `${sm.bestCombo}`],
-      ["RECORD SALOON", `${Math.max(sm.prevBest, sm.score)} PT`]
+      ["LATTINE ORO", `${sm.goldHits}`],
+      ["COMBO MAX", `${sm.bestCombo}`],
+      ["TUO RECORD", `${Math.max(sm.prevBest, sm.score)} PT`]
     ];
 
-    sctx.font = "bold 12px monospace";
+    sctx.font = "bold 11px monospace";
     rows.forEach(([k, v], idx) => {
-      const ry = by + 74 + idx * 21;
+      const ry = by + 64 + idx * 21;
       sctx.textAlign = "left";
       sctx.fillStyle = "#e9d8c4";
-      sctx.fillText(k, bx + 24, ry);
+      sctx.fillText(k, bx + 14, ry);
       sctx.textAlign = "right";
       sctx.fillStyle = idx === 0 ? "#ffd166" : "#ffffff";
-      sctx.fillText(v, bx + bw - 24, ry);
+      sctx.fillText(v, bx + 14 + leftW, ry);
     });
 
     if (sm.wonPrizeNow) {
       sctx.textAlign = "center";
-      sctx.font = "bold 11px monospace";
+      sctx.font = "bold 10px monospace";
       sctx.fillStyle = "#ff9f1c";
-      sctx.fillText("⭐ SBLOCCATA: STELLA DI LATTA!", W / 2, by + bh - 38);
+      sctx.fillText("⭐ SBLOCCATA: STELLA DI LATTA!", bx + 12 + leftW / 2, by + bh - 38);
     }
 
+    // Colonna destra: Classifica Amici live
+    if (window.LEADERBOARD) {
+      LEADERBOARD.drawSideBoard(sctx, "saloon", bx + 236, by + 36, 204, bh - 72);
+    }
+
+    // Pulsanti in fondo
     sctx.fillStyle = "#06d6a0";
-    sctx.fillRect(bx + 20, by + bh - 28, 144, 20);
+    sctx.fillRect(bx + 16, by + bh - 28, 196, 20);
     sctx.fillStyle = "#ef476f";
-    sctx.fillRect(bx + bw - 164, by + bh - 28, 144, 20);
+    sctx.fillRect(bx + bw - 212, by + bh - 28, 196, 20);
 
     sctx.textAlign = "center";
     sctx.font = "bold 10px monospace";
     sctx.fillStyle = "#11111e";
-    sctx.fillText("A / SPAZIO: RIGIOCA", bx + 92, by + bh - 15);
+    sctx.fillText("A / SPAZIO: RIGIOCA", bx + 114, by + bh - 15);
     sctx.fillStyle = "#ffffff";
-    sctx.fillText("B / ESC: ESCI", bx + bw - 92, by + bh - 15);
+    sctx.fillText("B / ESC: ESCI", bx + bw - 114, by + bh - 15);
   }
 
   function renderSaloon() {

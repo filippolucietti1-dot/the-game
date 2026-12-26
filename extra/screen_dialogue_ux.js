@@ -68,8 +68,9 @@
     topRightBtns.appendChild(expandBtn);
   }
 
-  // Scorciatoia da tastiera PC: premi F per attivare/disattivare Schermo Grande
+    // Scorciatoia da tastiera PC: premi F per attivare/disattivare Schermo Grande
   window.addEventListener("keydown", (e) => {
+    if (window.LEADERBOARD_TYPING) return;
     if (e.code === "KeyF" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       toggleBigScreen();
@@ -77,6 +78,7 @@
   });
 
   applyBigScreen(false);
+
 
   // ----------------------------------------
   // 2. TOCCA / CLICCA DIRETTAMENTE DIALOGHI E SCELTE

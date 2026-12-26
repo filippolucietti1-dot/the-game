@@ -112,6 +112,13 @@
       setConnectedState(true, pads[0].id || "");
     }
 
+    if (window.LEADERBOARD_TYPING) {
+  releaseAll();
+  requestAnimationFrame(poll);
+  return;
+}
+
+
     const onTitle = isVisible("start-overlay");
     const inReggae = isVisible("reggaeCanvas");
     const inSaloon = isVisible("saloonCanvas");

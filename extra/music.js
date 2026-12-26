@@ -236,25 +236,27 @@
     }
   };
 
-  const BUS_GAIN = 0.85;
+  // Volume bilanciato per risultare chiaro anche sugli speaker piccoli degli smartphone
+  const BUS_GAIN = 1.75;
   let musicBus = null;
   let activeTrackId = null;
   let stepIdx = 0;
   let nextNoteTime = 0;
 
   function ensureMusicBus() {
-    if (typeof audioCtx === "undefined" || !audioCtx) return null;
-    if (!musicBus) {
+    if (typeof audioCtx === "undefined" || !audioCtx || audioCtx.state === "closed") return null;
+    if (!musicBus || musicBus.ctx !== audioCtx) {
       const filter = audioCtx.createBiquadFilter();
       filter.type = "lowpass";
-      filter.frequency.value = 2300;
+      filter.frequency.value = 3400;
 
       const gain = audioCtx.createGain();
       gain.gain.value = 0.0001;
 
       filter.connect(gain);
       gain.connect(audioCtx.destination);
-      musicBus = { input: filter, gain };
+      musicBus = { ctx: audioCtx, input: filter, gain, fadeUntil: 0 };
+      activeTrackId = null;
     }
     return musicBus;
   }
@@ -269,6 +271,7 @@
       gParam.cancelScheduledValues(now);
       gParam.setValueAtTime(cur, now);
       gParam.linearRampToValueAtTime(Math.max(0.0001, targetGain), now + durSec);
+      bus.fadeUntil = now + durSec + 0.05;
     } catch (e) {}
   }
 
@@ -283,10 +286,19 @@
     if (isVisible("reggaeCanvas")) return null;
     const bossEl = document.getElementById("bossFinalBattle");
     if (bossEl) {
-      // Titoli di coda: musica di festa; game over: silenzio (niente traccia da boss)
       if (bossEl.dataset.state === "credits") return "party";
       if (bossEl.dataset.state === "gameover") return null;
       return "boss";
+    }
+
+    if (
+      document.getElementById("villaRaveOverlay") ||
+      document.getElementById("pokemonEasterEgg") ||
+      document.getElementById("pippoBsodOverlay") ||
+      document.getElementById("treasureChestOverlay") ||
+      document.getElementById("partySleepCutscene")
+    ) {
+      return null;
     }
 
     if (
@@ -303,7 +315,13 @@
 
     if (isVisible("introCanvas")) return "intro";
 
-    if (typeof gameStarted === "undefined" || !gameStarted) return null;
+const uiOverlayOpen = Boolean(
+  document.getElementById("leaderboardOverlay") ||
+  document.getElementById("nickDedicationOverlay") ||
+  document.getElementById("donTrapOverlay") ||
+  document.getElementById("croseTerminal")
+);
+if ((typeof gameStarted === "undefined" || !gameStarted) && !uiOverlayOpen) return null;
     if (typeof state === "undefined" || !state) return null;
 
     const mapId = state.mapId;
@@ -331,19 +349,20 @@
     const bus = ensureMusicBus();
     if (!bus || !freq) return;
     try {
+      const tStart = Math.max(audioCtx.currentTime + 0.005, startTime);
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
       osc.type = wave;
-      osc.frequency.setValueAtTime(freq, startTime);
+      osc.frequency.setValueAtTime(freq, tStart);
 
-      gain.gain.setValueAtTime(0.0001, startTime);
-      gain.gain.linearRampToValueAtTime(vol, startTime + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0008, startTime + dur);
+      gain.gain.setValueAtTime(0.0001, tStart);
+      gain.gain.linearRampToValueAtTime(vol, tStart + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0008, tStart + dur);
 
       osc.connect(gain);
       gain.connect(bus.input);
-      osc.start(startTime);
-      osc.stop(startTime + dur + 0.02);
+      osc.start(tStart);
+      osc.stop(tStart + dur + 0.02);
     } catch (e) {}
   }
 
@@ -353,7 +372,7 @@
     if (!wanted) {
       if (activeTrackId !== null) {
         activeTrackId = null;
-        fadeBusTo(0.0001, 0.16);
+        fadeBusTo(0.0001, 0.14);
       }
       return;
     }
@@ -362,34 +381,41 @@
       return;
     }
 
+    const bus = ensureMusicBus();
+    if (!bus) return;
+
     const now = audioCtx.currentTime;
     if (wanted !== activeTrackId) {
       const switchingTrack = activeTrackId !== null;
       activeTrackId = wanted;
       stepIdx = 0;
 
-      const bus = ensureMusicBus();
-      if (bus) {
-        const gParam = bus.gain.gain;
-        const cur = Math.max(0.0001, gParam.value);
-        gParam.cancelScheduledValues(now);
-        gParam.setValueAtTime(cur, now);
+      const gParam = bus.gain.gain;
+      const cur = Math.max(0.0001, gParam.value);
+      gParam.cancelScheduledValues(now);
+      gParam.setValueAtTime(cur, now);
 
-        if (switchingTrack) {
-          gParam.linearRampToValueAtTime(0.0001, now + 0.10);
-          gParam.linearRampToValueAtTime(BUS_GAIN, now + 0.28);
-          nextNoteTime = now + 0.12;
-        } else {
-          gParam.linearRampToValueAtTime(BUS_GAIN, now + 0.22);
-          nextNoteTime = now + 0.05;
-        }
+      if (switchingTrack) {
+        gParam.linearRampToValueAtTime(0.0001, now + 0.10);
+        gParam.linearRampToValueAtTime(BUS_GAIN, now + 0.28);
+        bus.fadeUntil = now + 0.32;
+        nextNoteTime = now + 0.12;
       } else {
-        nextNoteTime = now + 0.06;
+        gParam.linearRampToValueAtTime(BUS_GAIN, now + 0.20);
+        bus.fadeUntil = now + 0.24;
+        nextNoteTime = now + 0.04;
       }
+    } else if (now > bus.fadeUntil && bus.gain.gain.value < BUS_GAIN * 0.8) {
+      // Paracadute Safari: evita che il bus resti muto dopo un suspend/resume
+      try {
+        bus.gain.gain.cancelScheduledValues(now);
+        bus.gain.gain.setValueAtTime(BUS_GAIN, now);
+      } catch (e) {}
     }
 
-    if (nextNoteTime < now - 0.35) {
-      nextNoteTime = now + 0.05;
+    // Evita burst di note sovrapposte se Android/Safari frena setInterval
+    if (nextNoteTime < now - 0.06) {
+      nextNoteTime = now + 0.02;
     }
 
     const track = TRACKS[activeTrackId];
@@ -400,7 +426,8 @@
                  (typeof dialogue !== "undefined" && dialogue.active)
                  ? 0.55 : 1.0;
 
-    while (nextNoteTime < now + 0.14) {
+    let scheduled = 0;
+    while (nextNoteTime < now + 0.14 && scheduled < 4) {
       const leadNote = track.lead[stepIdx % track.lead.length];
       const bassNote = track.bass[stepIdx % track.bass.length];
 
@@ -413,12 +440,13 @@
 
       nextNoteTime += stepSec;
       stepIdx = (stepIdx + 1) % track.lead.length;
+      scheduled++;
     }
   }
 
   const MODE_META = {
     all:  { icon: "🔊", label: "Audio: Musica + Effetti", aria: "Audio completo (tocca per solo effetti)", tone: "green" },
-    sfx:  { icon: "🔉", label: "Audio: Solo Effetti",     aria: "Solo effetti sonori (tocca per muto)",   tone: "cyan"  },
+    sfx:  { icon: "🔔", label: "Audio: Solo Effetti",     aria: "Solo effetti sonori (tocca per muto)",   tone: "cyan"  },
     mute: { icon: "🔇", label: "Audio: Disattivato",      aria: "Audio muto (tocca per riattivare)",      tone: "gold"  }
   };
 
@@ -449,14 +477,8 @@
       fadeBusTo(0.0001, 0.14);
     }
 
-    if (typeof audioCtx !== "undefined" && audioCtx) {
-      if (window.AUDIO_MUTED && audioCtx.state === "running") {
-        audioCtx.suspend().catch(() => {});
-      } else if (!window.AUDIO_MUTED && audioCtx.state !== "running") {
-        audioCtx.resume().catch(() => {});
-      }
-    } else if (!window.AUDIO_MUTED && typeof initAudio === "function") {
-      initAudio();
+    if (typeof initAudio === "function") {
+      initAudio(true);
     }
 
     if (notify && window.UI_PLUS && typeof UI_PLUS.toast === "function") {
@@ -469,7 +491,7 @@
     const nextIdx = (VALID_MODES.indexOf(audioMode) + 1) % VALID_MODES.length;
     setAudioMode(VALID_MODES[nextIdx], true);
     if (audioMode !== "mute" && typeof playBeep === "function") {
-      setTimeout(() => playBeep(audioMode === "all" ? 660 : 520, 0.055, "triangle", 0.04), 40);
+      setTimeout(() => playBeep(audioMode === "all" ? 660 : 520, 0.055, "triangle", 0.04), 60);
     }
   }
 
@@ -490,9 +512,13 @@
   document.addEventListener("visibilitychange", () => {
     if (typeof audioCtx === "undefined" || !audioCtx) return;
     if (document.hidden) {
+      activeTrackId = null;
       if (audioCtx.state === "running") audioCtx.suspend().catch(() => {});
     } else if (!window.AUDIO_MUTED) {
-      if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
+      // Prova il resume diretto (senza toccare il lock globale di initAudio)
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
     }
   });
 
